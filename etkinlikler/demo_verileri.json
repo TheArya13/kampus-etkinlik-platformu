@@ -22,5 +22,18 @@
       "kontenjan": 30,
       "durum": "aktif"
     }
+  },
+  {
+    "model": "etkinlikler.etkinlik",
+    "pk": 2,
+    "fields": {
+      "baslik": "Yapay Zekâ Atölyesi",
+      "aciklama": "Yapay zekâ teknolojilerinin tanıtılması ve uygulamalı örneklerle temel yapay zekâ eğitimi verilmesi.",
+      "tarih": "2026-12-05T11:00:00Z",
+      "konum": "Bilgisayar Laboratuvarı 1",
+      "kulup": 1,
+      "kontenjan": 50,
+      "durum": "aktif"
+    }
   }
 ]
