@@ -1,4 +1,3 @@
-
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
@@ -6,6 +5,7 @@ from django.http import HttpResponseForbidden
 from django.views.decorators.http import require_POST
 
 from .models import Etkinlik, Kulup, Kayit, Yoklama
+from .bildirimler import bildirim_gonder
 
 import qrcode
 import io
@@ -75,10 +75,23 @@ def etkinlik_kayit(request, pk):
         qr_kod=secrets.token_urlsafe(16)
     )
 
+    # 9. HAFTA - NTFY BİLDİRİM API ENTEGRASYONU
+    if bildirim_gonder(request.user.email, etkinlik.baslik):
+        messages.info(
+            request,
+            'Anlık bildirim başarıyla gönderildi.'
+        )
+    else:
+        messages.warning(
+            request,
+            'Kayıt başarılı ancak anlık bildirim gönderilemedi.'
+        )
+
     messages.success(
         request,
         'Kayıt işleminiz tamamlandı.'
     )
+
     return redirect('etkinlik_detay', pk=pk)
 
 
@@ -157,7 +170,10 @@ def qr_dogrula(request, pk):
     token = request.POST.get('qr_kod', '').strip()
 
     if not token:
-        messages.error(request, 'QR kodu boş olamaz.')
+        messages.error(
+            request,
+            'QR kodu boş olamaz.'
+        )
         return redirect('etkinlik_detay', pk=pk)
 
     kayit = Kayit.objects.filter(
@@ -166,7 +182,10 @@ def qr_dogrula(request, pk):
     ).first()
 
     if kayit is None:
-        messages.error(request, 'Geçersiz QR kodu.')
+        messages.error(
+            request,
+            'Geçersiz QR kodu.'
+        )
         return redirect('etkinlik_detay', pk=pk)
 
     if kayit.katildi:
