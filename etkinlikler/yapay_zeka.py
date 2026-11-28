@@ -1,3 +1,4 @@
+import os
 import re
 import unicodedata
 import requests
@@ -7,8 +8,24 @@ from django.utils import timezone
 from .models import Etkinlik, Kayit, YapayZekaLog
 
 
+# API AYARLARI
+OLLAMA_URL = os.getenv(
+    'OLLAMA_URL',
+    'http://127.0.0.1:11434/api/generate'
+)
+
+OLLAMA_MODEL = os.getenv(
+    'OLLAMA_MODEL',
+    'qwen2.5:0.5b'
+)
+
+OLLAMA_API_KEY = os.getenv('OLLAMA_API_KEY', '')
+
+
+# KELİMELERİ DÜZENLE
 def kelimeler(metin):
-    metin = metin.lower().replace('ı', 'i')
+
+    metin = (metin or '').lower().replace('ı', 'i')
     metin = unicodedata.normalize('NFKD', metin)
 
     metin = ''.join(
@@ -28,6 +45,7 @@ def kelimeler(metin):
 
 # ÖNERİ VERİLERİNİ HAZIRLA
 def oneri_verilerini_hazirla(kullanici):
+
     ilgi_alanlari = kullanici.profil.ilgi_alanlari
 
     gecmis_etkinlikler = list(
@@ -53,9 +71,8 @@ def oneri_verilerini_hazirla(kullanici):
     }
 
 
-# YEDEK YEREL ÖNERİ ALGORİTMASI
-def etkinlik_oner(kullanici):
-    veriler = oneri_verilerini_hazirla(kullanici)
+# UYGUN ETKİNLİKLERİ FİLTRELE
+def uygun_etkinlikleri_bul(veriler):
 
     ilgi = kelimeler(veriler['ilgi_alanlari'])
 
@@ -69,7 +86,7 @@ def etkinlik_oner(kullanici):
 
         icerik = kelimeler(
             etkinlik['baslik'] + ' ' +
-            etkinlik['aciklama']
+            (etkinlik['aciklama'] or '')
         )
 
         ilgi_eslesme = ilgi & icerik
@@ -81,6 +98,8 @@ def etkinlik_oner(kullanici):
         )
 
         if puan > 0:
+
+            etkinlik = etkinlik.copy()
             etkinlik['puan'] = puan
 
             nedenler = []
@@ -104,6 +123,16 @@ def etkinlik_oner(kullanici):
         reverse=True
     )
 
+    return oneriler
+
+
+# YEDEK YEREL ÖNERİ ALGORİTMASI
+def etkinlik_oner(kullanici):
+
+    veriler = oneri_verilerini_hazirla(kullanici)
+
+    oneriler = uygun_etkinlikleri_bul(veriler)
+
     YapayZekaLog.objects.create(
         kullanici=kullanici,
         islem='Yerel etkinlik önerisi',
@@ -112,7 +141,9 @@ def etkinlik_oner(kullanici):
     )
 
     veriler['etkinlikler'] = oneriler
-    veriler['oneri_kaynagi'] = 'Yerel öneri algoritması'
+    veriler['oneri_kaynagi'] = (
+        'Yerel öneri algoritması'
+    )
 
     return veriler
 
@@ -120,30 +151,75 @@ def etkinlik_oner(kullanici):
 # OLLAMA YAPAY ZEKA API
 def ollama_oneri(veriler):
 
+    adaylar = uygun_etkinlikleri_bul(veriler)
+
+    if not adaylar:
+        return {'oneriler': []}
+
+    gecerli_idler = [
+        e['id'] for e in adaylar
+    ]
+
+    # API'ye kullanıcı bilgileri yerine
+    # etkinlik adayları ve uyum puanları gönderilir.
+    api_verileri = {
+        'etkinlikler': [
+            {
+                'id': e['id'],
+                'baslik': e['baslik'],
+                'aciklama': e['aciklama'],
+                'puan': e['puan']
+            }
+            for e in adaylar
+        ]
+    }
+
     prompt = (
-        "Öğrencinin ilgi alanlarına ve geçmiş "
-        "katılımlarına göre uygun etkinlikleri seç. "
-        "Sadece konu bakımından ilişkili etkinlikleri öner. "
-        "Atölye ve eğitim gibi genel kelimeleri "
-        "benzerlik nedeni olarak kullanma. "
-        "Sadece verilen etkinlik ID numaralarını kullan. "
-        "Uygun etkinlik yoksa boş liste döndür. "
+        "Sen bir kampüs etkinlik öneri asistanısın. "
+        "Verilen etkinlikleri uyum puanlarına ve "
+        "içeriklerine göre değerlendir. "
+        "Uygun etkinlikleri sırala. "
+        "Sadece geçerli ID numaralarını kullan. "
+        "Başlık veya açıklama döndürme. "
         'JSON biçimi: {"oneriler": []}\n'
-        + json.dumps(veriler, ensure_ascii=False)
+        + json.dumps(api_verileri, ensure_ascii=False)
     )
 
+    headers = {
+        'Content-Type': 'application/json'
+    }
+
+    if OLLAMA_API_KEY:
+        headers['Authorization'] = (
+            f'Bearer {OLLAMA_API_KEY}'
+        )
+
     cevap = requests.post(
-        "http://127.0.0.1:11434/api/generate",
+        OLLAMA_URL,
+        headers=headers,
         json={
-            "model": "qwen2.5:0.5b",
+            "model": OLLAMA_MODEL,
             "prompt": prompt,
             "stream": False,
-            "format": "json",
+            "format": {
+                "type": "object",
+                "properties": {
+                    "oneriler": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer",
+                            "enum": gecerli_idler
+                        }
+                    }
+                },
+                "required": ["oneriler"],
+                "additionalProperties": False
+            },
             "options": {
                 "temperature": 0
             }
         },
-        timeout=(3, 60)
+        timeout=(3, 20) if os.getenv('RENDER') else (3, 60)
     )
 
     cevap.raise_for_status()
@@ -158,10 +234,23 @@ def yapay_zeka_destekli_oneri(kullanici):
 
     veriler = oneri_verilerini_hazirla(kullanici)
 
-    if not veriler['etkinlikler']:
+    uygun_etkinlikler = uygun_etkinlikleri_bul(veriler)
+
+    if not uygun_etkinlikler:
         return etkinlik_oner(kullanici)
 
+    # Render'da güvenli API bağlantısı hazır değilse
+    # yedek algoritmayı kullan.
+    if os.getenv('RENDER'):
+
+        if (
+            not OLLAMA_URL.startswith('https://')
+            or not OLLAMA_API_KEY
+        ):
+            return etkinlik_oner(kullanici)
+
     try:
+
         sonuc = ollama_oneri(veriler)
 
         if not isinstance(sonuc, dict):
@@ -174,7 +263,7 @@ def yapay_zeka_destekli_oneri(kullanici):
 
         adaylar = {
             e['id']: e
-            for e in veriler['etkinlikler']
+            for e in uygun_etkinlikler
         }
 
         if any(
@@ -183,18 +272,26 @@ def yapay_zeka_destekli_oneri(kullanici):
         ):
             raise ValueError('Geçersiz etkinlik ID')
 
+        if not idler:
+
+            YapayZekaLog.objects.create(
+                kullanici=kullanici,
+                islem='Ollama API boş öneri',
+                sonuc='Yedek algoritma kullanıldı.',
+                basarili=True
+            )
+
+            return etkinlik_oner(kullanici)
+
         oneriler = []
 
         for etkinlik_id in dict.fromkeys(idler):
 
             etkinlik = adaylar[etkinlik_id].copy()
 
-            etkinlik['neden'] = (
-                'Yapay zekâ tarafından profilinize '
-                'uygun olarak seçildi.'
+            etkinlik['neden'] += (
+                ' Ollama yapay zekâ tarafından seçildi.'
             )
-
-            etkinlik['puan'] = 'AI seçimi'
 
             oneriler.append(etkinlik)
 

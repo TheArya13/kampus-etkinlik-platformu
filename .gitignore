@@ -12,3 +12,6 @@ env/
 .vscode/
 .DS_Store
 Thumbs.db
+db.sqlite3
+db_yedek.sqlite3
+veri_yedek.json
