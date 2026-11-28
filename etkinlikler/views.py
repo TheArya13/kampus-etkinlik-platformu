@@ -1,8 +1,10 @@
+
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.http import HttpResponseForbidden
 from django.views.decorators.http import require_POST
+from django.utils import timezone
 
 from .models import Etkinlik, Kulup, Kayit, Yoklama
 from .bildirimler import bildirim_gonder
@@ -18,7 +20,8 @@ import secrets
 # ANA SAYFA
 def anasayfa(request):
     etkinlikler = Etkinlik.objects.filter(
-        durum='aktif'
+        durum='aktif',
+        tarih__gte=timezone.now()
     ).order_by('tarih')
 
     return render(request, 'etkinlikler/anasayfa.html', {
@@ -37,9 +40,15 @@ def etkinlik_detay(request, pk):
             etkinlik=etkinlik
         ).exists()
 
+    kayit_acik = (
+        etkinlik.durum == 'aktif'
+        and etkinlik.tarih >= timezone.now()
+    )
+
     return render(request, 'etkinlikler/etkinlik_detay.html', {
         'etkinlik': etkinlik,
-        'kayitli': kayitli
+        'kayitli': kayitli,
+        'kayit_acik': kayit_acik
     })
 
 
@@ -52,6 +61,13 @@ def etkinlik_kayit(request, pk):
         messages.error(
             request,
             'Bu etkinlik için kayıt kabul edilmiyor.'
+        )
+        return redirect('etkinlik_detay', pk=pk)
+
+    if etkinlik.tarih < timezone.now():
+        messages.error(
+            request,
+            'Tarihi geçmiş etkinliklere kayıt yapılamaz.'
         )
         return redirect('etkinlik_detay', pk=pk)
 
@@ -109,7 +125,10 @@ def kulup_listesi(request):
 # KULÜP DETAY
 def kulup_detay(request, pk):
     kulup = get_object_or_404(Kulup, pk=pk)
-    etkinlikler = Etkinlik.objects.filter(kulup=kulup)
+
+    etkinlikler = Etkinlik.objects.filter(
+        kulup=kulup
+    ).order_by('-tarih')
 
     return render(request, 'etkinlikler/kulup_detay.html', {
         'kulup': kulup,

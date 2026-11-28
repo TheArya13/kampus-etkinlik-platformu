@@ -3,6 +3,7 @@
 <html lang="tr">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ etkinlik.baslik }}</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
 </head>
@@ -28,20 +29,56 @@
     <p><strong>Tarih:</strong> {{ etkinlik.tarih|date:"d.m.Y H:i" }}</p>
     <p><strong>Konum:</strong> {{ etkinlik.konum }}</p>
     <p><strong>Kontenjan:</strong> {{ etkinlik.kontenjan }}</p>
+
+    <p>
+        <strong>Durum:</strong>
+        {% if etkinlik.durum == 'iptal' %}
+            <span class="badge bg-danger">İptal edildi</span>
+        {% elif etkinlik.durum == 'tamamlandi' %}
+            <span class="badge bg-secondary">Tamamlandı</span>
+        {% elif kayit_acik %}
+            <span class="badge bg-success">Kayıt açık</span>
+        {% else %}
+            <span class="badge bg-secondary">Kayıt kapalı</span>
+        {% endif %}
+    </p>
+
     <p>{{ etkinlik.aciklama }}</p>
 
-    {% if not user.is_authenticated %}
-        <a href="{% url 'giris' %}" class="btn btn-outline-primary">
-            Giriş yap
-        </a>
-    {% elif kayitli %}
+    {% if not kayit_acik %}
+        <div class="alert alert-warning">
+            {% if etkinlik.durum == 'iptal' %}
+                Bu etkinlik iptal edilmiştir.
+            {% elif etkinlik.durum == 'tamamlandi' %}
+                Bu etkinlik tamamlanmıştır.
+            {% else %}
+                Bu etkinliğin kayıt süresi sona ermiştir.
+            {% endif %}
+        </div>
+    {% endif %}
+
+    {% if user.is_authenticated and kayitli %}
+
         <a href="{% url 'qr_goster' etkinlik.pk %}" class="btn btn-success">
             QR kodunu gör
         </a>
-    {% else %}
-        <a href="{% url 'etkinlik_kayit' etkinlik.pk %}" class="btn btn-primary">
-            Etkinliğe kayıt ol
-        </a>
+
+    {% elif kayit_acik %}
+
+        {% if not user.is_authenticated %}
+
+            <a href="{% url 'giris' %}" class="btn btn-outline-primary">
+                Giriş yap
+            </a>
+
+        {% else %}
+
+            <a href="{% url 'etkinlik_kayit' etkinlik.pk %}" class="btn btn-primary">
+                Etkinliğe kayıt ol
+            </a>
+
+        {% endif %}
+
     {% endif %}
 
     <a href="{% url 'anasayfa' %}" class="btn btn-link">
@@ -58,7 +95,9 @@
                 </div>
 
                 <div class="card-body">
-                    <p>Katılımcının QR kodundaki anahtarı girerek yoklama alabilirsiniz.</p>
+                    <p>
+                        Katılımcının QR kodundaki anahtarı girerek yoklama alabilirsiniz.
+                    </p>
 
                     <form method="post" action="{% url 'qr_dogrula' etkinlik.pk %}">
                         {% csrf_token %}
