@@ -47,3 +47,15 @@ class Kayit(models.Model):
 
 class Yoklama(models.Model):
     kayit = models.OneToOneField(Kayit, on_delete=models.CASCADE)
+
+class YapayZekaLog(models.Model):
+    kullanici = models.ForeignKey(
+        User, on_delete=models.CASCADE
+    )
+    islem = models.CharField(max_length=200)
+    sonuc = models.TextField(blank=True)
+    basarili = models.BooleanField(default=False)
+    tarih = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.islem} - {self.tarih}"

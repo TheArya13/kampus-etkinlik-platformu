@@ -8,12 +8,46 @@
 <body>
 <div class="container mt-5">
     <h2>👤 Profilim</h2>
+
+    {% for message in messages %}
+        <div class="alert alert-success">
+            {{ message }}
+        </div>
+    {% endfor %}
+
     <div class="card p-4">
         <p><strong>Kullanıcı adı:</strong> {{ profil.kullanici.username }}</p>
         <p><strong>E-posta:</strong> {{ profil.kullanici.email }}</p>
         <p><strong>Rol:</strong> {{ profil.get_rol_display }}</p>
         <p><strong>Bio:</strong> {{ profil.bio|default:"Henüz bio eklenmemiş." }}</p>
     </div>
+
+    <div class="card p-4 mt-4">
+        <h4>🎯 İlgi Alanlarım</h4>
+
+        <p class="text-muted">
+            İlgi alanlarınızı yazarak size özel etkinlik önerileri alabilirsiniz.
+        </p>
+
+        <form method="POST">
+            {% csrf_token %}
+
+            <textarea
+                name="ilgi_alanlari"
+                class="form-control"
+                rows="4"
+                placeholder="Örneğin: Yazılım, Python, Yapay Zekâ, Teknoloji"
+            >{{ profil.ilgi_alanlari }}</textarea>
+
+            <button type="submit" class="btn btn-success mt-3">
+                İlgi Alanlarımı Kaydet
+            </button>
+        </form>
+    </div>
+
+    <a href="{% url 'anasayfa' %}" class="btn btn-primary mt-4">
+        ← Ana Sayfaya Dön
+    </a>
 </div>
 </body>
 </html>

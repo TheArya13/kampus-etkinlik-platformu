@@ -1,4 +1,3 @@
-
 from django.urls import path
 from . import views
 
@@ -16,4 +15,7 @@ urlpatterns = [
     path('kulupler/', views.kulup_listesi, name='kulup_listesi'),
 
     path('kulup/<int:pk>/', views.kulup_detay, name='kulup_detay'),
+
+    # 10. HAFTA - KİŞİSEL ETKİNLİK ÖNERİLERİ
+    path('oneriler/', views.etkinlik_onerileri, name='etkinlik_onerileri'),
 ]

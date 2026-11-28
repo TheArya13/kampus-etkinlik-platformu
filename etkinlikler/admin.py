@@ -20,3 +20,6 @@ class KayitAdmin(admin.ModelAdmin):
 @admin.register(Yoklama)
 class YoklamaAdmin(admin.ModelAdmin):
     list_display = ['kayit']
+
+from .models import YapayZekaLog
+admin.site.register(YapayZekaLog)

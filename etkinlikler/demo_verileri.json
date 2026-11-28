@@ -35,5 +35,44 @@
       "kontenjan": 50,
       "durum": "aktif"
     }
+  },
+  {
+    "model": "etkinlikler.etkinlik",
+    "pk": 3,
+    "fields": {
+      "baslik": "Python ile Yazılım Geliştirme",
+      "aciklama": "Python programlama, yazılım geliştirme ve uygulamalı kodlama eğitimi.",
+      "tarih": "2026-12-10T11:00:00Z",
+      "konum": "Bilgisayar Laboratuvarı 1",
+      "kulup": 1,
+      "kontenjan": 40,
+      "durum": "aktif"
+    }
+  },
+  {
+    "model": "etkinlikler.etkinlik",
+    "pk": 4,
+    "fields": {
+      "baslik": "Dijital Fotoğrafçılık Atölyesi",
+      "aciklama": "Fotoğraf çekimi, kompozisyon ve sanatsal fotoğrafçılık eğitimi.",
+      "tarih": "2026-12-12T12:00:00Z",
+      "konum": "Konferans Salonu",
+      "kulup": 1,
+      "kontenjan": 30,
+      "durum": "aktif"
+    }
+  },
+  {
+    "model": "etkinlikler.etkinlik",
+    "pk": 5,
+    "fields": {
+      "baslik": "Yapay Zekâ ve Makine Öğrenmesi",
+      "aciklama": "Yapay zekâ, makine öğrenmesi ve Python ile akıllı uygulamalar geliştirme eğitimi.",
+      "tarih": "2026-12-15T10:00:00Z",
+      "konum": "Bilgisayar Laboratuvarı 1",
+      "kulup": 1,
+      "kontenjan": 50,
+      "durum": "aktif"
+    }
   }
 ]

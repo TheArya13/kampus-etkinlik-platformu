@@ -6,6 +6,8 @@ from django.views.decorators.http import require_POST
 
 from .models import Etkinlik, Kulup, Kayit, Yoklama
 from .bildirimler import bildirim_gonder
+from .yapay_zeka import yapay_zeka_destekli_oneri
+from kullanicilar.models import Profil
 
 import qrcode
 import io
@@ -75,7 +77,7 @@ def etkinlik_kayit(request, pk):
         qr_kod=secrets.token_urlsafe(16)
     )
 
-    # 9. HAFTA - NTFY BİLDİRİM API ENTEGRASYONU
+    # 9. HAFTA - BİLDİRİM API
     if bildirim_gonder(request.user.email, etkinlik.baslik):
         messages.info(
             request,
@@ -158,7 +160,6 @@ def qr_goster(request, pk):
 def qr_dogrula(request, pk):
     etkinlik = get_object_or_404(Etkinlik, pk=pk)
 
-    # Yalnızca yetkili kişiler yoklama alabilir.
     if not (
         request.user.is_staff
         or etkinlik.kulup.yonetici_id == request.user.id
@@ -195,11 +196,9 @@ def qr_dogrula(request, pk):
         )
         return redirect('etkinlik_detay', pk=pk)
 
-    # Katılım bilgisini kaydet.
     kayit.katildi = True
     kayit.save(update_fields=['katildi'])
 
-    # Yoklama kaydını oluştur.
     Yoklama.objects.get_or_create(kayit=kayit)
 
     messages.success(
@@ -208,3 +207,20 @@ def qr_dogrula(request, pk):
     )
 
     return redirect('etkinlik_detay', pk=pk)
+
+
+# 10. HAFTA - YAPAY ZEKA DESTEKLİ ETKİNLİK ÖNERİLERİ
+@login_required
+def etkinlik_onerileri(request):
+
+    Profil.objects.get_or_create(
+        kullanici=request.user
+    )
+
+    veriler = yapay_zeka_destekli_oneri(request.user)
+
+    return render(
+        request,
+        'etkinlikler/etkinlik_onerileri.html',
+        veriler
+    )
