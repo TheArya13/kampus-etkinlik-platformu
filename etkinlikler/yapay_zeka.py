@@ -1,3 +1,4 @@
+
 import os
 import re
 import unicodedata
@@ -71,7 +72,7 @@ def oneri_verilerini_hazirla(kullanici):
     }
 
 
-# UYGUN ETKİNLİKLERİ FİLTRELE
+# KELİME EŞLEŞTİRME ALGORİTMASI
 def uygun_etkinlikleri_bul(veriler):
 
     ilgi = kelimeler(veriler['ilgi_alanlari'])
@@ -115,7 +116,6 @@ def uygun_etkinlikleri_bul(veriler):
                 )
 
             etkinlik['neden'] = ' '.join(nedenler)
-
             oneriler.append(etkinlik)
 
     oneriler.sort(
@@ -130,7 +130,6 @@ def uygun_etkinlikleri_bul(veriler):
 def etkinlik_oner(kullanici):
 
     veriler = oneri_verilerini_hazirla(kullanici)
-
     oneriler = uygun_etkinlikleri_bul(veriler)
 
     YapayZekaLog.objects.create(
@@ -141,11 +140,137 @@ def etkinlik_oner(kullanici):
     )
 
     veriler['etkinlikler'] = oneriler
-    veriler['oneri_kaynagi'] = (
-        'Yerel öneri algoritması'
-    )
+    veriler['oneri_kaynagi'] = 'Yerel öneri algoritması'
 
     return veriler
+
+
+# MAKİNE ÖĞRENMESİ TABANLI ÖNERİ
+def makine_ogrenmesi_oneri(kullanici):
+
+    try:
+
+        from sklearn.feature_extraction.text import TfidfVectorizer
+        from sklearn.metrics.pairwise import cosine_similarity
+
+        veriler = oneri_verilerini_hazirla(kullanici)
+
+        etkinlikler = veriler['etkinlikler']
+
+        ilgi = ' '.join(
+            sorted(kelimeler(veriler['ilgi_alanlari']))
+        )
+
+        gecmis = ' '.join(
+            sorted(kelimeler(
+                ' '.join(veriler['gecmis_etkinlikler'])
+            ))
+        )
+
+        if not etkinlikler or not (ilgi or gecmis):
+            return etkinlik_oner(kullanici)
+
+        metinler = [ilgi, gecmis]
+
+        for etkinlik in etkinlikler:
+
+            metin = (
+                etkinlik['baslik'] + ' ' +
+                (etkinlik['aciklama'] or '')
+            )
+
+            metinler.append(
+                ' '.join(sorted(kelimeler(metin)))
+            )
+
+        vectorizer = TfidfVectorizer(
+            token_pattern=r'(?u)\b\w+\b'
+        )
+
+        matris = vectorizer.fit_transform(metinler)
+
+        ilgi_benzerlikleri = cosine_similarity(
+            matris[0:1],
+            matris[2:]
+        ).flatten()
+
+        gecmis_benzerlikleri = cosine_similarity(
+            matris[1:2],
+            matris[2:]
+        ).flatten()
+
+        oneriler = []
+
+        for i, etkinlik in enumerate(etkinlikler):
+
+            ilgi_puani = float(ilgi_benzerlikleri[i])
+            gecmis_puani = float(gecmis_benzerlikleri[i])
+
+            if ilgi and gecmis:
+                benzerlik = (
+                    ilgi_puani * 0.6 +
+                    gecmis_puani * 0.4
+                )
+            elif ilgi:
+                benzerlik = ilgi_puani
+            else:
+                benzerlik = gecmis_puani
+
+            if benzerlik <= 0:
+                continue
+
+            etkinlik = etkinlik.copy()
+
+            etkinlik['puan'] = round(
+                benzerlik * 100, 2
+            )
+
+            nedenler = []
+
+            if ilgi_puani > 0:
+                nedenler.append(
+                    'İlgi alanlarınızla benzerlik gösteriyor.'
+                )
+
+            if gecmis_puani > 0:
+                nedenler.append(
+                    'Geçmiş katılımlarınızla ilişkili.'
+                )
+
+            etkinlik['neden'] = ' '.join(nedenler)
+
+            oneriler.append(etkinlik)
+
+        oneriler.sort(
+            key=lambda x: x['puan'],
+            reverse=True
+        )
+
+        YapayZekaLog.objects.create(
+            kullanici=kullanici,
+            islem='TF-IDF etkinlik önerisi',
+            sonuc=f'{len(oneriler)} etkinlik önerildi.',
+            basarili=True
+        )
+
+        veriler['etkinlikler'] = oneriler
+
+        veriler['oneri_kaynagi'] = (
+            'TF-IDF ve Kosinüs Benzerliği'
+        )
+
+        return veriler
+
+    except (ImportError, ValueError, MemoryError) as hata:
+
+        YapayZekaLog.objects.create(
+            kullanici=kullanici,
+            islem='Makine öğrenmesi hatası',
+            sonuc=type(hata).__name__,
+            basarili=False
+        )
+
+        return etkinlik_oner(kullanici)
 
 
 # OLLAMA YAPAY ZEKA API
@@ -160,8 +285,6 @@ def ollama_oneri(veriler):
         e['id'] for e in adaylar
     ]
 
-    # API'ye kullanıcı bilgileri yerine
-    # etkinlik adayları ve uyum puanları gönderilir.
     api_verileri = {
         'etkinlikler': [
             {
@@ -176,7 +299,7 @@ def ollama_oneri(veriler):
 
     prompt = (
         "Sen bir kampüs etkinlik öneri asistanısın. "
-        "Verilen etkinlikleri uyum puanlarına ve "
+        "Etkinlikleri uyum puanlarına ve "
         "içeriklerine göre değerlendir. "
         "Uygun etkinlikleri sırala. "
         "Sadece geçerli ID numaralarını kullan. "
@@ -232,22 +355,22 @@ def ollama_oneri(veriler):
 # YAPAY ZEKA DESTEKLİ ÖNERİ SİSTEMİ
 def yapay_zeka_destekli_oneri(kullanici):
 
-    veriler = oneri_verilerini_hazirla(kullanici)
-
-    uygun_etkinlikler = uygun_etkinlikleri_bul(veriler)
-
-    if not uygun_etkinlikler:
-        return etkinlik_oner(kullanici)
-
-    # Render'da güvenli API bağlantısı hazır değilse
-    # yedek algoritmayı kullan.
+    # Render üzerinde bulut API yoksa
+    # TF-IDF öneri sistemini çalıştır.
     if os.getenv('RENDER'):
 
         if (
             not OLLAMA_URL.startswith('https://')
             or not OLLAMA_API_KEY
         ):
-            return etkinlik_oner(kullanici)
+            return makine_ogrenmesi_oneri(kullanici)
+
+    veriler = oneri_verilerini_hazirla(kullanici)
+
+    uygun_etkinlikler = uygun_etkinlikleri_bul(veriler)
+
+    if not uygun_etkinlikler:
+        return makine_ogrenmesi_oneri(kullanici)
 
     try:
 
@@ -277,11 +400,11 @@ def yapay_zeka_destekli_oneri(kullanici):
             YapayZekaLog.objects.create(
                 kullanici=kullanici,
                 islem='Ollama API boş öneri',
-                sonuc='Yedek algoritma kullanıldı.',
+                sonuc='TF-IDF algoritması kullanıldı.',
                 basarili=True
             )
 
-            return etkinlik_oner(kullanici)
+            return makine_ogrenmesi_oneri(kullanici)
 
         oneriler = []
 
@@ -324,4 +447,4 @@ def yapay_zeka_destekli_oneri(kullanici):
             basarili=False
         )
 
-        return etkinlik_oner(kullanici)
+        return makine_ogrenmesi_oneri(kullanici)
