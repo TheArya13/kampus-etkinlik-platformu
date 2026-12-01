@@ -1,0 +1,314 @@
+
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Kulüp Yönetim Paneli</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+
+<body class="bg-light">
+
+<div class="container mt-5 mb-5">
+
+    <!-- BAŞLIK -->
+    <div class="card bg-dark text-white shadow-sm mb-4">
+        <div class="card-body p-4">
+
+            <h2>⚙️ Kulüp Yönetim Paneli</h2>
+            <h4>{{ kulup.ad }}</h4>
+
+            <p class="mb-0">
+                Üyelik başvurularını ve kulüp üyelerini yönetin.
+            </p>
+
+        </div>
+    </div>
+
+    <!-- BİLDİRİMLER -->
+    {% for message in messages %}
+        <div class="alert {% if message.tags == 'error' %}alert-danger{% else %}alert-{{ message.tags|default:'info' }}{% endif %}">
+            {{ message }}
+        </div>
+    {% endfor %}
+
+    <!-- İSTATİSTİKLER -->
+    <div class="row mb-4">
+
+        <div class="col-md-4 mb-3">
+            <div class="card bg-warning shadow-sm h-100">
+                <div class="card-body text-center">
+                    <h5>⏳ Bekleyen Başvurular</h5>
+                    <h2>{{ basvuru_sayisi }}</h2>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4 mb-3">
+            <div class="card bg-success text-white shadow-sm h-100">
+                <div class="card-body text-center">
+                    <h5>👥 Onaylı Üyeler</h5>
+                    <h2>{{ uye_sayisi }}</h2>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4 mb-3">
+            <div class="card bg-danger text-white shadow-sm h-100">
+                <div class="card-body text-center">
+                    <h5>❌ Reddedilen Başvurular</h5>
+                    <h2>{{ reddedilenler.count }}</h2>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- BEKLEYEN BAŞVURULAR -->
+    <div class="card shadow-sm mb-4">
+
+        <div class="card-header bg-warning">
+            <h5 class="mb-0">⏳ Bekleyen Üyelik Başvuruları</h5>
+        </div>
+
+        <div class="card-body">
+
+            {% if basvurular %}
+
+                <div class="table-responsive">
+
+                    <table class="table table-hover align-middle">
+
+                        <thead>
+                            <tr>
+                                <th>Kullanıcı</th>
+                                <th>Başvuru Tarihi</th>
+                                <th>Durum</th>
+                                <th>İşlemler</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+
+                            {% for basvuru in basvurular %}
+
+                                <tr>
+
+                                    <td>
+                                        {{ basvuru.kullanici.username }}
+                                    </td>
+
+                                    <td>
+                                        {{ basvuru.basvuru_tarihi|date:"d.m.Y H:i" }}
+                                    </td>
+
+                                    <td>
+                                        <span class="badge bg-warning text-dark">
+                                            Beklemede
+                                        </span>
+                                    </td>
+
+                                    <td>
+
+                                        <form method="POST"
+                                              action="{% url 'uyelik_onayla' basvuru.pk %}"
+                                              class="d-inline">
+
+                                            {% csrf_token %}
+
+                                            <button type="submit"
+                                                    class="btn btn-success btn-sm">
+                                                ✓ Onayla
+                                            </button>
+
+                                        </form>
+
+                                        <form method="POST"
+                                              action="{% url 'uyelik_reddet' basvuru.pk %}"
+                                              class="d-inline"
+                                              onsubmit="return confirm('Bu başvuruyu reddetmek istediğinizden emin misiniz?');">
+
+                                            {% csrf_token %}
+
+                                            <button type="submit"
+                                                    class="btn btn-danger btn-sm">
+                                                ✕ Reddet
+                                            </button>
+
+                                        </form>
+
+                                    </td>
+
+                                </tr>
+
+                            {% endfor %}
+
+                        </tbody>
+
+                    </table>
+
+                </div>
+
+            {% else %}
+
+                <div class="alert alert-info mb-0">
+                    Bekleyen üyelik başvurusu bulunmamaktadır.
+                </div>
+
+            {% endif %}
+
+        </div>
+
+    </div>
+
+    <!-- ONAYLI ÜYELER -->
+    <div class="card shadow-sm mb-4">
+
+        <div class="card-header bg-success text-white">
+            <h5 class="mb-0">👥 Onaylı Kulüp Üyeleri</h5>
+        </div>
+
+        <div class="card-body">
+
+            {% if uyeler %}
+
+                <div class="table-responsive">
+
+                    <table class="table table-hover align-middle">
+
+                        <thead>
+                            <tr>
+                                <th>Kullanıcı</th>
+                                <th>Rol</th>
+                                <th>Güncelleme Tarihi</th>
+                                <th>Durum</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+
+                            {% for uye in uyeler %}
+
+                                <tr>
+
+                                    <td>{{ uye.kullanici.username }}</td>
+
+                                    <td>{{ uye.get_rol_display }}</td>
+
+                                    <td>
+                                        {{ uye.guncelleme_tarihi|date:"d.m.Y H:i" }}
+                                    </td>
+
+                                    <td>
+                                        <span class="badge bg-success">
+                                            Onaylandı
+                                        </span>
+                                    </td>
+
+                                </tr>
+
+                            {% endfor %}
+
+                        </tbody>
+
+                    </table>
+
+                </div>
+
+            {% else %}
+
+                <div class="alert alert-info mb-0">
+                    Henüz onaylanmış kulüp üyesi bulunmamaktadır.
+                </div>
+
+            {% endif %}
+
+        </div>
+
+    </div>
+
+    <!-- REDDEDİLEN BAŞVURULAR -->
+    <div class="card shadow-sm mb-4">
+
+        <div class="card-header bg-danger text-white">
+            <h5 class="mb-0">❌ Reddedilen Başvurular</h5>
+        </div>
+
+        <div class="card-body">
+
+            {% if reddedilenler %}
+
+                <div class="table-responsive">
+
+                    <table class="table table-hover align-middle">
+
+                        <thead>
+                            <tr>
+                                <th>Kullanıcı</th>
+                                <th>Başvuru Tarihi</th>
+                                <th>Durum</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+
+                            {% for basvuru in reddedilenler %}
+
+                                <tr>
+
+                                    <td>
+                                        {{ basvuru.kullanici.username }}
+                                    </td>
+
+                                    <td>
+                                        {{ basvuru.basvuru_tarihi|date:"d.m.Y H:i" }}
+                                    </td>
+
+                                    <td>
+                                        <span class="badge bg-danger">
+                                            Reddedildi
+                                        </span>
+                                    </td>
+
+                                </tr>
+
+                            {% endfor %}
+
+                        </tbody>
+
+                    </table>
+
+                </div>
+
+            {% else %}
+
+                <div class="alert alert-info mb-0">
+                    Reddedilmiş başvuru bulunmamaktadır.
+                </div>
+
+            {% endif %}
+
+        </div>
+
+    </div>
+
+    <!-- SAYFA BAĞLANTILARI -->
+    <div class="mt-4">
+
+        <a href="{% url 'kulup_detay' kulup.pk %}"
+           class="btn btn-outline-secondary">
+            ← Kulüp Sayfasına Dön
+        </a>
+
+        <a href="{% url 'anasayfa' %}"
+           class="btn btn-outline-dark">
+            🏠 Ana Sayfa
+        </a>
+
+    </div>
+
+</div>
+
+</body>
+</html>

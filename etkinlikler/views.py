@@ -6,7 +6,7 @@ from django.http import HttpResponseForbidden
 from django.views.decorators.http import require_POST
 from django.utils import timezone
 
-from .models import Etkinlik, Kulup, Kayit, Yoklama
+from .models import Etkinlik, Kulup, Kayit, Yoklama, KulupUyelik
 from .bildirimler import bildirim_gonder
 from .yapay_zeka import yapay_zeka_destekli_oneri
 from kullanicilar.models import Profil
@@ -122,6 +122,14 @@ def kulup_listesi(request):
     })
 
 
+# KULÜP YÖNETİCİSİ YETKİ KONTROLÜ
+def kulup_yonetebilir(kullanici, kulup):
+    return kullanici.is_authenticated and (
+        kullanici.is_superuser
+        or kulup.yonetici_id == kullanici.id
+    )
+
+
 # KULÜP DETAY
 def kulup_detay(request, pk):
     kulup = get_object_or_404(Kulup, pk=pk)
@@ -130,9 +138,27 @@ def kulup_detay(request, pk):
         kulup=kulup
     ).order_by('-tarih')
 
+    uyelik = None
+
+    if request.user.is_authenticated:
+        uyelik = KulupUyelik.objects.filter(
+            kullanici=request.user,
+            kulup=kulup
+        ).first()
+
+    uye_sayisi = KulupUyelik.objects.filter(
+        kulup=kulup,
+        durum='onaylandi'
+    ).count()
+
     return render(request, 'etkinlikler/kulup_detay.html', {
         'kulup': kulup,
-        'etkinlikler': etkinlikler
+        'etkinlikler': etkinlikler,
+        'uyelik': uyelik,
+        'uye_sayisi': uye_sayisi,
+        'yonetebilir': kulup_yonetebilir(
+            request.user, kulup
+        )
     })
 
 
@@ -243,3 +269,243 @@ def etkinlik_onerileri(request):
         'etkinlikler/etkinlik_onerileri.html',
         veriler
     )
+
+
+# ==========================================
+# 11. HAFTA - KULÜP ÜYELİK VE ROL MODÜLÜ
+# ==========================================
+
+
+# KULÜBE ÜYELİK BAŞVURUSU
+@login_required
+@require_POST
+def kulup_basvuru(request, pk):
+
+    kulup = get_object_or_404(Kulup, pk=pk)
+
+    if kulup_yonetebilir(request.user, kulup):
+        messages.info(
+            request,
+            'Bu kulübü yönetme yetkiniz zaten var.'
+        )
+        return redirect('kulup_detay', pk=pk)
+
+    uyelik, olusturuldu = KulupUyelik.objects.get_or_create(
+        kullanici=request.user,
+        kulup=kulup,
+        defaults={
+            'durum': 'beklemede',
+            'rol': 'uye'
+        }
+    )
+
+    if olusturuldu:
+        messages.success(
+            request,
+            'Üyelik başvurunuz başarıyla gönderildi.'
+        )
+
+    elif uyelik.durum == 'beklemede':
+        messages.info(
+            request,
+            'Başvurunuz zaten değerlendirme aşamasında.'
+        )
+
+    elif uyelik.durum == 'onaylandi':
+        messages.info(
+            request,
+            'Bu kulübe zaten üyesiniz.'
+        )
+
+    elif uyelik.durum in ['reddedildi', 'ayrildi']:
+
+        guncellenen = KulupUyelik.objects.filter(
+            pk=uyelik.pk,
+            durum__in=['reddedildi', 'ayrildi']
+        ).update(
+            durum='beklemede',
+            rol='uye',
+            basvuru_tarihi=timezone.now(),
+            guncelleme_tarihi=timezone.now()
+        )
+
+        if guncellenen:
+            messages.success(
+                request,
+                'Yeni üyelik başvurunuz gönderildi.'
+            )
+        else:
+            messages.info(
+                request,
+                'Üyelik durumunuz değişti. Tekrar kontrol edin.'
+            )
+
+    return redirect('kulup_detay', pk=pk)
+
+
+# KULÜPTEN AYRILMA
+@login_required
+@require_POST
+def kulup_ayril(request, pk):
+
+    kulup = get_object_or_404(Kulup, pk=pk)
+
+    if kulup.yonetici_id == request.user.id:
+        messages.error(
+            request,
+            'Kulüp yöneticisi görevini devretmeden ayrılamaz.'
+        )
+        return redirect('kulup_detay', pk=pk)
+
+    guncellenen = KulupUyelik.objects.filter(
+        kullanici=request.user,
+        kulup=kulup,
+        durum__in=['onaylandi', 'beklemede']
+    ).update(
+        durum='ayrildi',
+        rol='uye',
+        guncelleme_tarihi=timezone.now()
+    )
+
+    if guncellenen:
+        messages.success(
+            request,
+            'Üyeliğiniz veya başvurunuz sonlandırıldı.'
+        )
+    else:
+        messages.warning(
+            request,
+            'Aktif üyeliğiniz veya bekleyen başvurunuz yok.'
+        )
+
+    return redirect('kulup_detay', pk=pk)
+
+
+# ÖĞRENCİNİN KULÜPLERİ
+@login_required
+def kuluplerim(request):
+
+    uyelikler = KulupUyelik.objects.filter(
+        kullanici=request.user
+    ).select_related('kulup')
+
+    yonetilen_kulupler = Kulup.objects.filter(
+        yonetici=request.user
+    )
+
+    return render(request, 'etkinlikler/kuluplerim.html', {
+        'uyelikler': uyelikler,
+        'yonetilen_kulupler': yonetilen_kulupler
+    })
+
+
+# KULÜP YÖNETİCİSİ PANELİ
+@login_required
+def kulup_yonetim(request, pk):
+
+    kulup = get_object_or_404(Kulup, pk=pk)
+
+    if not kulup_yonetebilir(request.user, kulup):
+        return HttpResponseForbidden(
+            'Bu kulübü yönetme yetkiniz yok.'
+        )
+
+    basvurular = KulupUyelik.objects.filter(
+        kulup=kulup,
+        durum='beklemede'
+    ).select_related('kullanici')
+
+    uyeler = KulupUyelik.objects.filter(
+        kulup=kulup,
+        durum='onaylandi'
+    ).select_related('kullanici')
+
+    reddedilenler = KulupUyelik.objects.filter(
+        kulup=kulup,
+        durum='reddedildi'
+    ).select_related('kullanici')
+
+    return render(request, 'etkinlikler/kulup_yonetim.html', {
+        'kulup': kulup,
+        'basvurular': basvurular,
+        'uyeler': uyeler,
+        'reddedilenler': reddedilenler,
+        'basvuru_sayisi': basvurular.count(),
+        'uye_sayisi': uyeler.count()
+    })
+
+
+# ÜYELİK BAŞVURUSUNU ONAYLA
+@login_required
+@require_POST
+def uyelik_onayla(request, pk):
+
+    uyelik = get_object_or_404(
+        KulupUyelik.objects.select_related('kulup'),
+        pk=pk
+    )
+
+    if not kulup_yonetebilir(request.user, uyelik.kulup):
+        return HttpResponseForbidden(
+            'Başvuru onaylama yetkiniz yok.'
+        )
+
+    guncellenen = KulupUyelik.objects.filter(
+        pk=uyelik.pk,
+        durum='beklemede'
+    ).update(
+        durum='onaylandi',
+        rol='uye',
+        guncelleme_tarihi=timezone.now()
+    )
+
+    if guncellenen:
+        messages.success(
+            request,
+            'Üyelik başvurusu onaylandı.'
+        )
+    else:
+        messages.warning(
+            request,
+            'Bu başvuru zaten değerlendirilmiş veya iptal edilmiş.'
+        )
+
+    return redirect('kulup_yonetim', pk=uyelik.kulup_id)
+
+
+# ÜYELİK BAŞVURUSUNU REDDET
+@login_required
+@require_POST
+def uyelik_reddet(request, pk):
+
+    uyelik = get_object_or_404(
+        KulupUyelik.objects.select_related('kulup'),
+        pk=pk
+    )
+
+    if not kulup_yonetebilir(request.user, uyelik.kulup):
+        return HttpResponseForbidden(
+            'Başvuru reddetme yetkiniz yok.'
+        )
+
+    guncellenen = KulupUyelik.objects.filter(
+        pk=uyelik.pk,
+        durum='beklemede'
+    ).update(
+        durum='reddedildi',
+        rol='uye',
+        guncelleme_tarihi=timezone.now()
+    )
+
+    if guncellenen:
+        messages.success(
+            request,
+            'Üyelik başvurusu reddedildi.'
+        )
+    else:
+        messages.warning(
+            request,
+            'Bu başvuru zaten değerlendirilmiş veya iptal edilmiş.'
+        )
+
+    return redirect('kulup_yonetim', pk=uyelik.kulup_id)

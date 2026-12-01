@@ -1,32 +1,274 @@
+
 <!DOCTYPE html>
 <html lang="tr">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ kulup.ad }}</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
 </head>
-<body>
-<div class="container mt-5">
-    <h1>🏛️ {{ kulup.ad }}</h1>
-    <p class="text-muted">Kuruluş: {{ kulup.kurulus_tarihi|date:"d.m.Y" }}</p>
-    <p>{{ kulup.aciklama }}</p>
-    <hr>
 
-    <h3>📅 Kulübün Etkinlikleri</h3>
-    {% for etkinlik in etkinlikler %}
-      <div class="card mb-3">
-        <div class="card-body">
-          <h5 class="card-title">
-            <a href="{% url 'etkinlik_detay' etkinlik.pk %}">{{ etkinlik.baslik }}</a>
-          </h5>
-          <p class="mb-0">🗓️ {{ etkinlik.tarih|date:"d.m.Y H:i" }} · 📍 {{ etkinlik.konum }}</p>
+<body class="bg-light">
+
+<div class="container mt-5 mb-5">
+
+    <!-- BİLDİRİMLER -->
+    {% for message in messages %}
+        <div class="alert {% if message.tags == 'error' %}alert-danger{% else %}alert-{{ message.tags|default:'info' }}{% endif %}">
+            {{ message }}
         </div>
-      </div>
-    {% empty %}
-      <div class="alert alert-info">Bu kulübün henüz etkinliği yok.</div>
     {% endfor %}
 
-    <a href="{% url 'kulup_listesi' %}" class="btn btn-link">← Kulüpler</a>
+    <!-- KULÜP BİLGİLERİ -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-body p-4">
+
+            <h1>🏛️ {{ kulup.ad }}</h1>
+
+            <p class="text-muted">
+                Kuruluş: {{ kulup.kurulus_tarihi|date:"d.m.Y" }}
+            </p>
+
+            <p>{{ kulup.aciklama }}</p>
+
+            <p>
+                👥 <strong>Onaylı Üye Sayısı:</strong>
+                {{ uye_sayisi }}
+            </p>
+
+            <p>
+                👤 <strong>Kulüp Yöneticisi:</strong>
+
+                {% if kulup.yonetici %}
+                    {{ kulup.yonetici.username }}
+                {% else %}
+                    Henüz atanmadı
+                {% endif %}
+            </p>
+
+        </div>
+    </div>
+
+    <!-- 11. HAFTA - ÜYELİK SİSTEMİ -->
+    <div class="card shadow-sm mb-4">
+
+        <div class="card-header bg-primary text-white">
+            <h5 class="mb-0">👥 Kulüp Üyelik İşlemleri</h5>
+        </div>
+
+        <div class="card-body p-4">
+
+            {% if user.is_authenticated %}
+
+                {% if yonetebilir %}
+
+                    <div class="alert alert-primary">
+                        Bu kulübü yönetme yetkiniz bulunmaktadır.
+                    </div>
+
+                    <a href="{% url 'kulup_yonetim' kulup.pk %}"
+                       class="btn btn-dark">
+                        ⚙️ Kulüp Yönetim Paneli
+                    </a>
+
+                {% elif not uyelik %}
+
+                    <p>
+                        Bu kulübe katılmak için üyelik
+                        başvurusu yapabilirsiniz.
+                    </p>
+
+                    <form method="POST"
+                          action="{% url 'kulup_basvuru' kulup.pk %}">
+
+                        {% csrf_token %}
+
+                        <button type="submit"
+                                class="btn btn-success">
+                            ➕ Kulübe Başvur
+                        </button>
+
+                    </form>
+
+                {% elif uyelik.durum == 'beklemede' %}
+
+                    <div class="alert alert-warning">
+                        ⏳ Başvurunuz değerlendirme aşamasında.
+                        Kulüp yöneticisinin onayı bekleniyor.
+                    </div>
+
+                    <form method="POST"
+                          action="{% url 'kulup_ayril' kulup.pk %}"
+                          onsubmit="return confirm('Başvurunuzu iptal etmek istediğinizden emin misiniz?');">
+
+                        {% csrf_token %}
+
+                        <button type="submit"
+                                class="btn btn-outline-danger">
+                            Başvuruyu İptal Et
+                        </button>
+
+                    </form>
+
+                {% elif uyelik.durum == 'onaylandi' %}
+
+                    <div class="alert alert-success">
+                        ✅ Üyeliğiniz onaylandı.
+                        Artık bu kulübün üyesisiniz.
+                    </div>
+
+                    <p>
+                        <strong>Üyelik Rolünüz:</strong>
+                        {{ uyelik.get_rol_display }}
+                    </p>
+
+                    <form method="POST"
+                          action="{% url 'kulup_ayril' kulup.pk %}"
+                          onsubmit="return confirm('Kulüpten ayrılmak istediğinizden emin misiniz?');">
+
+                        {% csrf_token %}
+
+                        <button type="submit"
+                                class="btn btn-outline-danger">
+                            Kulüpten Ayrıl
+                        </button>
+
+                    </form>
+
+                {% elif uyelik.durum == 'reddedildi' %}
+
+                    <div class="alert alert-danger">
+                        ❌ Üyelik başvurunuz reddedildi.
+                        Dilerseniz yeniden başvurabilirsiniz.
+                    </div>
+
+                    <form method="POST"
+                          action="{% url 'kulup_basvuru' kulup.pk %}">
+
+                        {% csrf_token %}
+
+                        <button type="submit"
+                                class="btn btn-primary">
+                            Yeniden Başvur
+                        </button>
+
+                    </form>
+
+                {% elif uyelik.durum == 'ayrildi' %}
+
+                    <div class="alert alert-secondary">
+                        Bu kulüpteki üyeliğiniz veya
+                        başvurunuz sonlandırılmıştır.
+                    </div>
+
+                    <form method="POST"
+                          action="{% url 'kulup_basvuru' kulup.pk %}">
+
+                        {% csrf_token %}
+
+                        <button type="submit"
+                                class="btn btn-success">
+                            Yeniden Başvur
+                        </button>
+
+                    </form>
+
+                {% endif %}
+
+                <hr>
+
+                <a href="{% url 'kuluplerim' %}"
+                   class="btn btn-outline-primary">
+                    📋 Kulüplerim
+                </a>
+
+            {% else %}
+
+                <div class="alert alert-info">
+                    Kulübe başvurabilmek için giriş yapmalısınız.
+                </div>
+
+                <a href="{% url 'giris' %}?next={{ request.path|urlencode }}"
+                   class="btn btn-primary">
+                    Giriş Yap
+                </a>
+
+            {% endif %}
+
+        </div>
+    </div>
+
+    <!-- KULÜBÜN ETKİNLİKLERİ -->
+
+    <h3 class="mb-3">📅 Kulübün Etkinlikleri</h3>
+
+    {% for etkinlik in etkinlikler %}
+
+        <div class="card shadow-sm mb-3">
+
+            <div class="card-body">
+
+                <h5 class="card-title">
+
+                    <a href="{% url 'etkinlik_detay' etkinlik.pk %}"
+                       class="text-decoration-none">
+
+                        {{ etkinlik.baslik }}
+
+                    </a>
+
+                </h5>
+
+                <p class="mb-2">
+                    🗓️ {{ etkinlik.tarih|date:"d.m.Y H:i" }}
+                    · 📍 {{ etkinlik.konum }}
+                </p>
+
+                {% if etkinlik.durum == 'aktif' %}
+
+                    <span class="badge bg-success">Aktif</span>
+
+                {% elif etkinlik.durum == 'iptal' %}
+
+                    <span class="badge bg-danger">İptal</span>
+
+                {% else %}
+
+                    <span class="badge bg-secondary">
+                        Tamamlandı
+                    </span>
+
+                {% endif %}
+
+            </div>
+
+        </div>
+
+    {% empty %}
+
+        <div class="alert alert-info">
+            Bu kulübün henüz etkinliği yok.
+        </div>
+
+    {% endfor %}
+
+    <!-- SAYFA BAĞLANTILARI -->
+
+    <div class="mt-4">
+
+        <a href="{% url 'kulup_listesi' %}"
+           class="btn btn-outline-secondary">
+            ← Kulüpler
+        </a>
+
+        <a href="{% url 'anasayfa' %}"
+           class="btn btn-outline-dark">
+            🏠 Ana Sayfa
+        </a>
+
+    </div>
+
 </div>
+
 </body>
 </html>
