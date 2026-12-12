@@ -1,4 +1,3 @@
-
 from django.urls import path
 from . import views
 
@@ -61,4 +60,14 @@ urlpatterns = [
     path('uyelik/<int:pk>/reddet/',
          views.uyelik_reddet,
          name='uyelik_reddet'),
+
+    # 12. HAFTA - İSTATİSTİK VE RAPORLAMA MODÜLÜ
+
+    path('istatistikler/',
+         views.istatistikler,
+         name='istatistikler'),
+
+    path('istatistikler/csv/',
+         views.istatistikler_csv,
+         name='istatistikler_csv'),
 ]

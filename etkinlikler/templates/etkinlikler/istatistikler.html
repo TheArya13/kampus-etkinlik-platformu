@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <title>Kampüs İstatistikleri</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-light">
+<div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="fw-bold text-dark">📊 Kampüs Etkinlik ve Kulüp İstatistikleri</h2>
+        <div>
+            <a href="{% url 'istatistikler_csv' %}" class="btn btn-success me-2">📥 CSV İndir</a>
+            <a href="{% url 'anasayfa' %}" class="btn btn-outline-secondary">← Ana Sayfaya Dön</a>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mb-4" style="background-color: #eef2ff; border-left: 5px solid #6366f1 !important;">
+        <div class="card-body">
+            <h6 class="fw-bold mb-1" style="color: #4f46e5;">🤖 Yapay Zekâ Değerlendirme Özeti</h6>
+            <p class="mb-0 text-dark">{{ ai_ozet }}</p>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-3">
+            <div class="card text-center p-3 border-0 shadow-sm" style="border-top: 4px solid #6366f1 !important;">
+                <h6 class="text-muted">Toplam Etkinlik</h6>
+                <h3 class="fw-bold" style="color: #6366f1;">{{ toplam_etkinlik }}</h3>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card text-center p-3 border-0 shadow-sm" style="border-top: 4px solid #0ea5e9 !important;">
+                <h6 class="text-muted">Toplam Kayıt</h6>
+                <h3 class="fw-bold" style="color: #0ea5e9;">{{ toplam_kayit }}</h3>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card text-center p-3 border-0 shadow-sm" style="border-top: 4px solid #10b981 !important;">
+                <h6 class="text-muted">QR ile Katılan</h6>
+                <h3 class="fw-bold" style="color: #10b981;">{{ gerceklesen_katilim }}</h3>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card text-center p-3 border-0 shadow-sm" style="border-top: 4px solid #8b5cf6 !important;">
+                <h6 class="text-muted">Katılım Oranı</h6>
+                <h3 class="fw-bold" style="color: #8b5cf6;">%{{ katilim_orani }}</h3>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4" id="grafikVeri"
+         data-adlar='{{ kulup_adlari }}'
+         data-etkinlikler='{{ etkinlik_sayilari }}'
+         data-uyeler='{{ uye_sayilari }}'
+         data-katilan="{{ gerceklesen_katilim }}"
+         data-toplam="{{ toplam_kayit }}">
+        <div class="col-md-7">
+            <div class="card p-4 border-0 shadow-sm h-100">
+                <h5 class="mb-3 fw-semibold">Kulüplere Göre Etkinlik ve Onaylı Üye Sayıları</h5>
+                <canvas id="kulupGrafik"></canvas>
+            </div>
+        </div>
+        <div class="col-md-5">
+            <div class="card p-4 border-0 shadow-sm h-100">
+                <h5 class="mb-3 fw-semibold">Kayıt vs. Gerçekleşen Katılım</h5>
+                <canvas id="katilimGrafik"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const veriKutusu = document.getElementById('grafikVeri');
+    const kulupAdlari = JSON.parse(veriKutusu.dataset.adlar);
+    const etkinlikSayilari = JSON.parse(veriKutusu.dataset.etkinlikler);
+    const uyeSayilari = JSON.parse(veriKutusu.dataset.uyeler);
+    const katilan = Number(veriKutusu.dataset.katilan);
+    const toplam = Number(veriKutusu.dataset.toplam);
+
+    new Chart(document.getElementById('kulupGrafik'), {
+        type: 'bar',
+        data: {
+            labels: kulupAdlari,
+            datasets: [
+                {
+                    label: 'Etkinlik Sayısı',
+                    data: etkinlikSayilari,
+                    backgroundColor: 'rgba(99, 102, 241, 0.85)',
+                    borderRadius: 6
+                },
+                {
+                    label: 'Onaylı Üye Sayısı',
+                    data: uyeSayilari,
+                    backgroundColor: 'rgba(16, 185, 129, 0.85)',
+                    borderRadius: 6
+                }
+            ]
+        }
+    });
+
+    new Chart(document.getElementById('katilimGrafik'), {
+        type: 'doughnut',
+        data: {
+            labels: ['QR ile Katıldı', 'Kayıt Olup Katılmadı'],
+            datasets: [{
+                data: [katilan, toplam - katilan],
+                backgroundColor: ['#10b981', '#f59e0b'],
+                borderWidth: 2
+            }]
+        }
+    });
+</script>
+</body>
+</html>

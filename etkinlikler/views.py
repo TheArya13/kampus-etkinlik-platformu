@@ -1,20 +1,22 @@
-
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
-from django.http import HttpResponseForbidden
+from django.http import HttpResponse, HttpResponseForbidden
 from django.views.decorators.http import require_POST
 from django.utils import timezone
+from django.db.models import Count, Q
 
 from .models import Etkinlik, Kulup, Kayit, Yoklama, KulupUyelik
 from .bildirimler import bildirim_gonder
-from .yapay_zeka import yapay_zeka_destekli_oneri
+from .yapay_zeka import yapay_zeka_destekli_oneri, istatistik_ozeti_olustur
 from kullanicilar.models import Profil
 
 import qrcode
 import io
 import base64
 import secrets
+import json
+import csv
 
 
 # ANA SAYFA
@@ -509,3 +511,76 @@ def uyelik_reddet(request, pk):
         )
 
     return redirect('kulup_yonetim', pk=uyelik.kulup_id)
+
+
+# ==========================================
+# 12. HAFTA - İSTATİSTİK VE RAPORLAMA MODÜLÜ
+# ==========================================
+@login_required
+def istatistikler(request):
+    kulupler = Kulup.objects.annotate(
+        etkinlik_sayisi=Count('etkinlik', distinct=True),
+        uye_sayisi=Count(
+            'uyelikler',
+            filter=Q(uyelikler__durum='onaylandi'),
+            distinct=True
+        )
+    )
+
+    kulup_adlari = [k.ad for k in kulupler]
+    etkinlik_sayilari = [k.etkinlik_sayisi for k in kulupler]
+    uye_sayilari = [k.uye_sayisi for k in kulupler]
+
+    toplam_etkinlik = Etkinlik.objects.count()
+    toplam_kayit = Kayit.objects.count()
+    gerceklesen_katilim = Kayit.objects.filter(katildi=True).count()
+    katilim_orani = (
+        round((gerceklesen_katilim / toplam_kayit * 100), 1)
+        if toplam_kayit > 0 else 0
+    )
+
+    ai_ozet = istatistik_ozeti_olustur(
+        request.user,
+        toplam_etkinlik,
+        toplam_kayit,
+        gerceklesen_katilim,
+        katilim_orani
+    )
+
+    return render(request, 'etkinlikler/istatistikler.html', {
+        'kulup_adlari': json.dumps(kulup_adlari),
+        'etkinlik_sayilari': json.dumps(etkinlik_sayilari),
+        'uye_sayilari': json.dumps(uye_sayilari),
+        'toplam_etkinlik': toplam_etkinlik,
+        'toplam_kayit': toplam_kayit,
+        'gerceklesen_katilim': gerceklesen_katilim,
+        'katilim_orani': katilim_orani,
+        'ai_ozet': ai_ozet,
+    })
+
+
+@login_required
+def istatistikler_csv(request):
+    response = HttpResponse(content_type='text/csv; charset=utf-8-sig')
+    response['Content-Disposition'] = 'attachment; filename="kampus_istatistik_raporu.csv"'
+
+    writer = csv.writer(response, delimiter=';')
+    writer.writerow(['Etkinlik Adi', 'Kulup', 'Tarih', 'Kontenjan', 'Kayit Sayisi', 'QR ile Katilan', 'Katilim Orani (%)'])
+
+    etkinlikler = Etkinlik.objects.select_related('kulup').all().order_by('-tarih')
+    for etkinlik in etkinlikler:
+        kayit_sayisi = Kayit.objects.filter(etkinlik=etkinlik).count()
+        katilan_sayisi = Kayit.objects.filter(etkinlik=etkinlik, katildi=True).count()
+        oran = round((katilan_sayisi / kayit_sayisi * 100), 1) if kayit_sayisi > 0 else 0
+
+        writer.writerow([
+            etkinlik.baslik,
+            etkinlik.kulup.ad,
+            etkinlik.tarih.strftime('%d.%m.%Y %H:%M'),
+            etkinlik.kontenjan,
+            kayit_sayisi,
+            katilan_sayisi,
+            oran
+        ])
+
+    return response
