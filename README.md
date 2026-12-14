@@ -3,6 +3,9 @@
 Bingöl Üniversitesi Bilişim Teknolojileri MYO  
 Bilgisayar Uygulamaları I - Proje P17
 
+**Canlı Uygulama Linki:** https://kampus-etkinlik-platformu-1.onrender.com  
+**GitHub Deposu:** https://github.com/TheArya13/kampus-etkinlik-platformu
+
 ## 🚀 Proje Hakkında
 
 Öğrencilerin kampüs etkinliklerini keşfedip kayıt olabileceği, ilgi alanlarına göre yapay zekâ destekli etkinlik önerileri alabileceği, kulüplere üye olabileceği ve QR kod ile yoklama takibi yapılabilen web tabanlı yönetim platformudur.
